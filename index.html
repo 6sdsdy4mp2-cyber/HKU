@@ -211,6 +211,25 @@ const LS_KEY = "govid_v1";
 
 const $ = id => document.getElementById(id);
 
+/* ---------- 元件載入（cdnjs 被擋時自動改用其他來源／同資料夾檔案） ---------- */
+const LIBS = {
+  jsQR: { ok: () => typeof jsQR !== "undefined", urls: ["jsQR.js", "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"] },
+  QRCode: { ok: () => typeof QRCode !== "undefined", urls: ["qrcode.min.js", "https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs@master/qrcode.min.js", "https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js"] }
+};
+const libTried = {};
+async function ensureLibs() {
+  for (const k in LIBS) {
+    if (LIBS[k].ok()) continue;
+    if (!libTried[k]) libTried[k] = (async () => {
+      for (const u of LIBS[k].urls) {
+        await new Promise(r => { const s = document.createElement("script"); s.src = u; s.onload = s.onerror = () => r(); document.head.appendChild(s); });
+        if (LIBS[k].ok()) return;
+      }
+    })();
+    await libTried[k];
+  }
+}
+
 /* ---------- 二維碼：產生（整數像素＋安靜區，掃描更穩）與掃描引擎 ---------- */
 function drawQR(box, text) {
   box.innerHTML = "";
@@ -357,7 +376,8 @@ async function handleBindText(text) {
 }
 
 async function startScan() {
-  setMsg($("scan-msg"), "");
+  setMsg($("scan-msg"), ""); setMsg($("start-msg"), "正在載入掃描元件…");
+  await ensureLibs(); setMsg($("start-msg"), "");
   if (!QRScan.available()) { setMsg($("start-msg"), "掃描元件載入失敗（網絡可能擋住 cdnjs.cloudflare.com）。請改用手動輸入或相片。", "err"); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg($("start-msg"), camError(), "err"); return; }
   show("v-scan"); setMsg($("scan-msg"), "正在開啟鏡頭…");
@@ -376,6 +396,7 @@ function stopScan() { if (scanH) { scanH.stop(); scanH = null; } }
 // 從相片／截圖讀取二維碼（鏡頭不能用時的備用方法）
 async function scanFile(file) {
   if (!file) return;
+  await ensureLibs();
   if (typeof jsQR === "undefined") { setMsg($("start-msg"), "掃描元件載入失敗，請改用手動輸入。", "err"); return; }
   setMsg($("start-msg"), "正在讀取相片…");
   const url = URL.createObjectURL(file);
@@ -414,7 +435,7 @@ async function loadCode() {
     offset = d.server_time - Date.now(); expiresAt = d.expires_at;
     $("q-type").textContent = d.card_type; $("q-name").textContent = d.name_zh; $("q-name-en").textContent = d.name_en; $("q-no").textContent = d.personal_no;
     $("q-code").textContent = d.code;
-    drawQR($("qr"), d.qr);
+    await ensureLibs(); drawQR($("qr"), d.qr);
     setMsg($("q-msg"), "");
     if ($("v-main").classList.contains("hidden") && $("v-invalid").classList.contains("hidden")) show("v-main");
   } catch (e) {
