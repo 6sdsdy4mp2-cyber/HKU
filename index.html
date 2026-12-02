@@ -128,7 +128,7 @@
   <div id="v-main" class="hidden">
     <!-- 二維碼 -->
     <section id="t-qr" class="panel idcard">
-      <div class="idhead"><b id="q-type">電子證件</b><span>每小時自動更換二維碼</span></div>
+      <div class="idhead"><b id="q-type">電子證件</b><span>每 30 秒自動更換二維碼</span></div>
       <div class="idbody">
         <div class="name" id="q-name"></div>
         <div class="name-en" id="q-name-en"></div>
@@ -174,6 +174,7 @@
       <div id="pin-area">
         <h3 style="margin-top:0">程式密碼鎖</h3>
         <p class="lead" id="pin-state" style="margin-bottom:6px"></p>
+        <input id="pin-old" type="password" inputmode="numeric" maxlength="6" placeholder="目前密碼（更改或關閉時必填）" autocomplete="off" class="hidden">
         <input id="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="4–6 位數字密碼" autocomplete="off">
         <button id="btn-pin-set" style="margin-top:10px">設定密碼鎖</button>
         <button id="btn-pin-off" class="ghost hidden">關閉密碼鎖</button>
@@ -225,7 +226,7 @@ async function ensureLibs() {
         await new Promise(r => { const s = document.createElement("script"); s.src = u; s.onload = s.onerror = () => r(); document.head.appendChild(s); });
         if (LIBS[k].ok()) return;
       }
-    })();
+    })().finally(() => { delete libTried[k]; });   // 失敗後下次可重試
     await libTried[k];
   }
 }
@@ -381,14 +382,15 @@ async function startScan() {
   if (!QRScan.available()) { setMsg($("start-msg"), "掃描元件載入失敗（網絡可能擋住 cdnjs.cloudflare.com）。請改用手動輸入或相片。", "err"); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg($("start-msg"), camError(), "err"); return; }
   show("v-scan"); setMsg($("scan-msg"), "正在開啟鏡頭…");
-  let wrong = 0, h;
+  let wrong = 0, h, found = false;
   try {
     h = await QRScan.start($("video"), async text => {
-      if (text.indexOf("GOVID-BIND:") === 0) { stopScan(); await handleBindText(text); return; }
+      if (found) return;
+      if (text.indexOf("GOVID-BIND:") === 0) { found = true; stopScan(); await handleBindText(text); return; }
       if (++wrong > 3) setMsg($("scan-msg"), "這不是綁定二維碼。請掃描管理員發出的「綁定二維碼」。", "err");
     });
   } catch (e) { stopScan(); show("v-start"); setMsg($("start-msg"), camError(e), "err"); return; }
-  if ($("v-scan").classList.contains("hidden")) { h.stop(); return; }   // 開鏡頭期間已按取消
+  if (found || $("v-scan").classList.contains("hidden")) { h.stop(); return; }   // 開鏡頭期間已按取消
   scanH = h; setMsg($("scan-msg"), "對準綁定二維碼，保持穩定、光線充足");
 }
 function stopScan() { if (scanH) { scanH.stop(); scanH = null; } }
@@ -396,61 +398,78 @@ function stopScan() { if (scanH) { scanH.stop(); scanH = null; } }
 // 從相片／截圖讀取二維碼（鏡頭不能用時的備用方法）
 async function scanFile(file) {
   if (!file) return;
-  await ensureLibs();
-  if (typeof jsQR === "undefined") { setMsg($("start-msg"), "掃描元件載入失敗，請改用手動輸入。", "err"); return; }
   setMsg($("start-msg"), "正在讀取相片…");
-  const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("無法讀取相片")); i.src = url; });
-    for (const maxSide of [1000, 1600, 600]) {
-      const sc = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-      const cv = document.createElement("canvas"); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
-      const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0, cv.width, cv.height);
-      const d = cx.getImageData(0, 0, cv.width, cv.height);
-      const res = jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" });
-      if (res && res.data) {
-        if (await handleBindText(res.data)) return;
-        setMsg($("start-msg"), "這不是綁定二維碼。請使用管理員發出的「綁定二維碼」。", "err"); return;
-      }
-    }
-    setMsg($("start-msg"), "相片中找不到二維碼。請確保二維碼完整、清晰，或改用手動輸入綁定碼。", "err");
+    await ensureLibs();
+    if (!QRScan.available()) { setMsg($("start-msg"), "掃描元件載入失敗，請改用手動輸入。", "err"); return; }
+    const text = await QRScan.readImage(file);
+    if (!text) { setMsg($("start-msg"), "相片中找不到二維碼。請確保二維碼完整、清晰，或改用手動輸入綁定碼。", "err"); return; }
+    if (await handleBindText(text)) return;
+    setMsg($("start-msg"), "這不是綁定二維碼。請使用管理員發出的「綁定二維碼」。", "err");
   } catch (e) { setMsg($("start-msg"), e.message, "err"); }
-  finally { URL.revokeObjectURL(url); $("file-qr").value = ""; }
+  finally { $("file-qr").value = ""; }
 }
 
 /* ---------- 主畫面 ---------- */
-let timer = null, offset = 0, expiresAt = 0, loadingCode = false, profile = null;
-const PERIOD_MS = 3600 * 1000;
+let timer = null, offset = 0, loadingCode = false, profile = null, tkey = null, curWin = -1, nextCheck = 0, drawing = false;
+const PERIOD_MS = 30 * 1000, CHECK_MS = 5 * 60 * 1000;     // 二維碼 30 秒一換；每 5 分鐘向伺服器確認證件狀態
+const serverNow = () => Date.now() + offset;
 
 async function startMain() {
   show("v-main"); setTab(tab); setMsg($("q-msg"), "");
+  curWin = -1; tkey = null; nextCheck = 0;
   clearInterval(timer); timer = setInterval(tick, 1000);
   await Promise.all([loadCode(), loadProfile()]);
 }
 
-async function loadCode() {
+// 二維碼由本機用裝置金鑰產生：截圖只在 30～90 秒內有效，而且驗證方只接受一次
+async function hmacBytes(keyStr, msg) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(keyStr), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+function codeFromBytes(b) {                                   // 與後端 codeFor_ 相同的字元規則
+  const L = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz", D = "0123456789", S = "#@$%&*!?+=", pat = "LLDSLDLSDL";
+  let out = "";
+  for (let i = 0; i < pat.length; i++) { const pool = pat[i] === "L" ? L : pat[i] === "D" ? D : S; out += pool.charAt(b[i] % pool.length); }
+  return out;
+}
+async function renderCode() {
+  if (drawing) return; drawing = true;
+  try {
+    const s = store.get() || {};
+    if (!s.device_secret || !window.crypto || !crypto.subtle) throw new Error("LIB:此瀏覽器不支援安全運算，請改用 https 網址開啟。");
+    if (!tkey) tkey = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("totp:" + s.device_secret)));
+    const win = Math.floor(serverNow() / PERIOD_MS);
+    const code = codeFromBytes(await hmacBytes(tkey, s.personal_no + ":" + win));
+    await ensureLibs();
+    if (typeof QRCode === "undefined") throw new Error("LIB:二維碼元件載入失敗（網絡可能擋住 cdnjs），稍後會自動重試。");
+    drawQR($("qr"), ["GOVID", s.personal_no, win, code].join("|"));
+    $("q-code").textContent = code; curWin = win; setMsg($("q-msg"), "");
+  } catch (e) { setMsg($("q-msg"), String(e.message).indexOf("LIB:") === 0 ? e.message.slice(4) : "無法產生二維碼。", "err"); }
+  finally { drawing = false; }
+}
+
+async function loadCode() {                                   // 向伺服器確認證件狀態並校正時間
   if (loadingCode) return; loadingCode = true;
   try {
     const d = await dapi("get_code");
-    offset = d.server_time - Date.now(); expiresAt = d.expires_at;
+    offset = d.server_time - Date.now(); nextCheck = Date.now() + CHECK_MS;
     $("q-type").textContent = d.card_type; $("q-name").textContent = d.name_zh; $("q-name-en").textContent = d.name_en; $("q-no").textContent = d.personal_no;
-    $("q-code").textContent = d.code;
-    await ensureLibs(); drawQR($("qr"), d.qr);
-    setMsg($("q-msg"), "");
+    curWin = -1; await renderCode();
     if ($("v-main").classList.contains("hidden") && $("v-invalid").classList.contains("hidden")) show("v-main");
   } catch (e) {
     if (String(e.message).indexOf("INACTIVE:") === 0) {
       clearInterval(timer);
       $("invalid-text").textContent = e.message.slice(9) + "。如證件已更換，請向管理員索取新的綁定二維碼，再按「掃描新的綁定二維碼」。";
       setMsg($("invalid-msg"), ""); show("v-invalid");
-    } else { setMsg($("q-msg"), "網絡出現問題，稍後會自動重試。", "err"); expiresAt = Date.now() + offset + 10000; }
+    } else { setMsg($("q-msg"), "網絡出現問題，稍後會自動重試。二維碼仍會繼續更新。", "err"); nextCheck = Date.now() + 15000; }
   } finally { loadingCode = false; }
 }
 function tick() {
-  const left = expiresAt - (Date.now() + offset);
-  if (left <= 0) { loadCode(); return; }
-  const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
-  $("q-left").textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  const now = serverNow(), win = Math.floor(now / PERIOD_MS), left = (win + 1) * PERIOD_MS - now;
+  if (win !== curWin) renderCode();
+  if (Date.now() >= nextCheck && !loadingCode) loadCode();
+  $("q-left").textContent = "00:" + String(Math.max(0, Math.ceil(left / 1000))).padStart(2, "0");
   $("bar").style.transform = "scaleX(" + Math.max(0, Math.min(1, left / PERIOD_MS)) + ")";
 }
 
@@ -465,7 +484,7 @@ function renderProfile() {
   const p = profile; if (!p) return;
   $("c-type").textContent = p.card_type; $("c-status").textContent = p.status;
   $("c-name").textContent = p.name_zh; $("c-name-en").textContent = p.name_en; $("c-no").textContent = p.personal_no;
-  const sig = p.signature && p.signature.indexOf("data:image/") === 0 ? '<img class="sig" alt="簽名" src="' + p.signature + '">' : "—";
+  const sig = p.signature && p.signature.indexOf("data:image/") === 0 ? '<img class="sig" alt="簽名" src="' + esc(p.signature) + '">' : "—";
   const rows = [["出生日期", p.birth_date + "（" + p.age + " 歲）"], ["性別", p.gender], ["居住地", p.address], ["電話", p.phone],
     ["有效至", p.valid_until], ["簽名者", p.signer_type]];
   $("c-rows").innerHTML = rows.map(r => "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>").join("") + "<dt>簽名</dt><dd>" + sig + "</dd>";
@@ -497,34 +516,54 @@ document.querySelectorAll("[data-req]").forEach(b => b.onclick = async () => {
 });
 $("btn-inv-replace").onclick = () => submitRequest("更換", $("invalid-msg"));
 $("btn-retry").onclick = startMain;
-$("btn-newbind").onclick = () => { clearInterval(timer); store.clear(); profile = null; show("v-start"); };
+$("btn-newbind").onclick = () => { clearInterval(timer); unbindLocal(); profile = null; show("v-start"); };
 
 /* ---------- 密碼鎖與設定 ---------- */
 const canPin = !!(window.crypto && crypto.subtle && window.TextEncoder);
-async function hashPin(p) {
-  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("govid:" + p));
-  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
+const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
+async function hashPin(p, salt) {
+  if (!salt) return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("govid:" + p)));   // 舊版格式（相容）
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(p), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 150000,
+    salt: new Uint8Array(salt.match(/../g).map(h => parseInt(h, 16))) }, k, 256));
 }
+async function makePin(p) { const s = hex(crypto.getRandomValues(new Uint8Array(16))); return s + "$" + await hashPin(p, s); }
+async function checkPin(p, st) {
+  if (!st) return false;
+  const i = st.indexOf("$");
+  return i < 0 ? (await hashPin(p)) === st : (await hashPin(p, st.slice(0, i))) === st.slice(i + 1);
+}
+let pinFails = 0, pinWait = 0;
+function pinBlocked(el) {
+  const w = Math.ceil((pinWait - Date.now()) / 1000);
+  if (w > 0) { setMsg(el, "嘗試次數過多，請 " + w + " 秒後再試", "err"); return true; }
+  return false;
+}
+function pinFailed() { if (++pinFails >= 5) { pinFails = 0; pinWait = Date.now() + 30000; } }
+function unbindLocal() { const p = (store.get() || {}).pin; store.clear(); if (p) store.set({ pin: p }); }   // 解除綁定時保留密碼鎖設定
 function refreshSettings() {
   const s = store.get() || {}, on = !!s.pin;
   $("pin-area").classList.toggle("hidden", !canPin);
-  $("pin-state").textContent = on ? "已啟用。離開程式超過 30 秒後，需輸入密碼才能看到證件。" : "未啟用。啟用後，離開程式超過 30 秒需輸入密碼。";
+  $("pin-state").textContent = on ? "已啟用。離開程式超過 30 秒後，需輸入密碼才能看到證件。更改或關閉須先輸入目前密碼。" : "未啟用。啟用後，離開程式超過 30 秒需輸入密碼。";
   $("btn-pin-set").textContent = on ? "更改密碼" : "設定密碼鎖";
   $("btn-pin-off").classList.toggle("hidden", !on);
-  $("pin-input").placeholder = on ? "輸入目前密碼（關閉）或新密碼（更改）" : "4–6 位數字密碼";
+  $("pin-old").classList.toggle("hidden", !on);
+  $("pin-input").placeholder = on ? "新密碼（更改時填寫）" : "4–6 位數字密碼";
 }
 $("btn-pin-set").onclick = async () => {
-  const v = $("pin-input").value.trim();
+  const v = $("pin-input").value.trim(), s = store.get() || {};
+  if (pinBlocked($("pin-msg"))) return;
   if (!/^\d{4,6}$/.test(v)) { setMsg($("pin-msg"), "請輸入 4–6 位數字", "err"); return; }
-  const s = store.get() || {};
-  store.patch({ pin: await hashPin(v) });
-  $("pin-input").value = ""; setMsg($("pin-msg"), s.pin ? "密碼已更改" : "密碼鎖已啟用", "ok"); refreshSettings();
+  if (s.pin && !(await checkPin($("pin-old").value.trim(), s.pin))) { pinFailed(); setMsg($("pin-msg"), "目前密碼不正確", "err"); return; }
+  store.patch({ pin: await makePin(v) });
+  $("pin-input").value = ""; $("pin-old").value = ""; setMsg($("pin-msg"), s.pin ? "密碼已更改" : "密碼鎖已啟用", "ok"); refreshSettings();
 };
 $("btn-pin-off").onclick = async () => {
   const s = store.get() || {};
-  if (!s.pin || (await hashPin($("pin-input").value.trim())) !== s.pin) { setMsg($("pin-msg"), "目前密碼不正確", "err"); return; }
+  if (pinBlocked($("pin-msg"))) return;
+  if (!s.pin || !(await checkPin($("pin-old").value.trim(), s.pin))) { pinFailed(); setMsg($("pin-msg"), "目前密碼不正確", "err"); return; }
   const n = store.get(); delete n.pin; store.set(n);
-  $("pin-input").value = ""; setMsg($("pin-msg"), "密碼鎖已關閉", "ok"); refreshSettings();
+  $("pin-input").value = ""; $("pin-old").value = ""; setMsg($("pin-msg"), "密碼鎖已關閉", "ok"); refreshSettings();
 };
 function lockNow() {
   const s = store.get();
@@ -532,13 +571,14 @@ function lockNow() {
 }
 $("btn-unlock").onclick = async () => {
   const s = store.get() || {};
-  if ((await hashPin($("lock-input").value.trim())) === s.pin) $("lock").classList.add("hidden");
-  else { setMsg($("lock-msg"), "密碼不正確"); $("lock-input").value = ""; }
+  if (pinBlocked($("lock-msg"))) return;
+  if (await checkPin($("lock-input").value.trim(), s.pin)) { pinFails = 0; $("lock").classList.add("hidden"); }
+  else { pinFailed(); setMsg($("lock-msg"), "密碼不正確"); $("lock-input").value = ""; }
 };
 $("lock-input").addEventListener("keydown", e => { if (e.key === "Enter") $("btn-unlock").click(); });
 $("btn-unbind").onclick = () => {
   if (!confirm("解除後，須由管理員重新發出綁定二維碼才能再使用。確定嗎？")) return;
-  clearInterval(timer); store.clear(); profile = null; show("v-start");
+  clearInterval(timer); unbindLocal(); profile = null; show("v-start");
 };
 
 /* ---------- 啟動 ---------- */
