@@ -3,75 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12233b">
 <title>政府一戶通</title>
 <style>
   :root {
-    --ink: #12233b;
-    --paper: #f3f6f9;
-    --card: #ffffff;
-    --line: #d5dce4;
-    --jade: #0e7c66;
-    --alert: #b3261e;
-    --muted: #5a6b7f;
+    --ink: #12233b; --paper: #f3f6f9; --card: #fff; --line: #d5dce4; --muted: #5a6b7f;
+    --jade: #0e7c66; --jade-bg: #e3f4ef; --alert: #b3261e; --alert-bg: #fbe9e7; --amber: #8a5a00; --amber-bg: #fdf1d8;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; }
   body {
     font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-    background: var(--paper);
-    color: var(--ink);
-    min-height: 100vh;
-    padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+    background: var(--paper); color: var(--ink); min-height: 100vh;
+    padding: env(safe-area-inset-top) 16px calc(86px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; align-items: center;
   }
-  header { width: 100%; max-width: 420px; padding: 20px 4px 12px; }
-  header h1 { margin: 0; font-size: 22px; letter-spacing: .08em; }
+  header, main { width: 100%; max-width: 440px; }
+  header { padding: 18px 4px 6px; }
+  header h1 { margin: 0; font-size: 21px; letter-spacing: .08em; }
   header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-  main { width: 100%; max-width: 420px; }
-  .panel {
-    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 22px 20px; margin-top: 12px;
-  }
   .hidden { display: none !important; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 12px; }
   h2 { margin: 0 0 8px; font-size: 18px; }
-  p.lead { margin: 0 0 18px; color: var(--muted); line-height: 1.6; font-size: 15px; }
-  button {
-    font: inherit; border: 0; border-radius: 10px; padding: 14px 16px; width: 100%;
-    background: var(--ink); color: #fff; font-size: 16px; cursor: pointer;
-  }
+  h3 { margin: 18px 0 8px; font-size: 15px; }
+  p.lead { margin: 0 0 16px; color: var(--muted); line-height: 1.6; font-size: 15px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 13px 16px; width: 100%; background: var(--ink); color: #fff; font-size: 16px; cursor: pointer; }
   button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; }
+  button.danger { background: var(--alert); }
   button:focus-visible, input:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
-  input[type=text] {
-    width: 100%; font: inherit; padding: 13px 12px; border: 1px solid var(--line);
-    border-radius: 10px; margin-top: 12px; background: #fff; color: var(--ink);
-  }
-  .msg { margin-top: 12px; font-size: 14px; line-height: 1.5; min-height: 1.5em; }
-  .msg.err { color: var(--alert); }
-  .msg.ok { color: var(--jade); }
-  #video-wrap { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 1 / 1; margin-bottom: 4px; }
+  input[type=text], input[type=password] { width: 100%; font: inherit; padding: 13px 12px; border: 1px solid var(--line); border-radius: 10px; margin-top: 10px; background: #fff; color: var(--ink); }
+  .msg { margin-top: 10px; font-size: 14px; line-height: 1.5; min-height: 1.4em; }
+  .msg.err { color: var(--alert); } .msg.ok { color: var(--jade); }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--line); }
+  .b-ok { background: var(--jade-bg); color: var(--jade); } .b-bad { background: var(--alert-bg); color: var(--alert); } .b-wait { background: var(--amber-bg); color: var(--amber); }
+  .notice { background: var(--amber-bg); color: var(--amber); border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 1.5; margin-top: 12px; }
+
+  #video-wrap { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 1 / 1; }
   #video { width: 100%; height: 100%; object-fit: cover; }
   #video-wrap::after { content: ""; position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 12px; }
 
   /* 證件卡 */
   .idcard { padding: 0; overflow: hidden; }
-  .idhead { background: var(--ink); color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: baseline; }
-  .idhead b { font-size: 17px; letter-spacing: .06em; }
+  .idhead { background: var(--ink); color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .idhead b { font-size: 16px; letter-spacing: .06em; }
   .idhead span { font-size: 12px; opacity: .8; }
   .idbody { padding: 20px; }
   .name { font-size: 26px; font-weight: 700; line-height: 1.2; }
   .name-en { color: var(--muted); margin-top: 2px; }
   .no { margin-top: 14px; font-size: 13px; color: var(--muted); }
   .no strong { display: block; color: var(--ink); font-size: 22px; letter-spacing: .1em; font-variant-numeric: tabular-nums; margin-top: 2px; }
-  #qr-box { display: flex; justify-content: center; margin: 22px 0 10px; }
+  dl.rows { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 16px 0 0; font-size: 15px; }
+  dl.rows dt { color: var(--muted); } dl.rows dd { margin: 0; font-weight: 600; word-break: break-all; }
+  img.sig { max-width: 200px; max-height: 80px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  #qr-box { display: flex; justify-content: center; margin: 18px 0 10px; }
   #qr { padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; line-height: 0; }
   .code { text-align: center; font-size: 22px; letter-spacing: .14em; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin-top: 6px; }
   .bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 16px; overflow: hidden; }
   .bar i { display: block; height: 100%; width: 100%; background: var(--jade); transform-origin: left; }
   .count { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
-  .invalid { border-color: var(--alert); }
-  .invalid h2 { color: var(--alert); }
-  footer { margin-top: 20px; font-size: 12px; color: var(--muted); }
-  footer a { color: var(--muted); }
+
+  .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .btns button { padding: 14px 6px; font-size: 15px; }
+  .req { border-top: 1px solid var(--line); padding: 12px 0; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .req:first-child { border-top: 0; }
+  .req small { display: block; color: var(--muted); margin-top: 2px; }
+  .invalid { border-color: var(--alert); } .invalid h2 { color: var(--alert); }
+
+  /* 底部分頁 */
+  #tabs { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+  #tabs button { background: transparent; color: var(--muted); border-radius: 0; padding: 14px 4px; font-size: 14px; }
+  #tabs button[aria-current=true] { color: var(--ink); font-weight: 700; box-shadow: inset 0 3px 0 var(--ink); }
+
+  /* 密碼鎖 */
+  #lock { position: fixed; inset: 0; background: var(--ink); color: #fff; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  #lock .box { width: 100%; max-width: 320px; text-align: center; }
+  #lock h2 { margin-bottom: 14px; }
+  #lock input { text-align: center; letter-spacing: .4em; font-size: 22px; }
+  #lock button { margin-top: 12px; background: #fff; color: var(--ink); }
+  #lock .msg { color: #ffb4ab; }
   @media (prefers-reduced-motion: reduce) { .bar i { transition: none !important; } }
 </style>
 </head>
@@ -95,7 +104,7 @@
     <div id="start-msg" class="msg" role="status"></div>
   </section>
 
-  <!-- 掃描中 -->
+  <!-- 掃描綁定 -->
   <section id="v-scan" class="panel hidden">
     <div id="video-wrap"><video id="video" playsinline muted></video></div>
     <p class="lead" style="margin:12px 0 0">把綁定二維碼放入框內</p>
@@ -103,97 +112,161 @@
     <div id="scan-msg" class="msg" role="status"></div>
   </section>
 
-  <!-- 證件 -->
-  <section id="v-card" class="panel idcard hidden">
-    <div class="idhead"><b id="card-type">電子證件</b><span>每小時自動更換二維碼</span></div>
-    <div class="idbody">
-      <div class="name" id="c-name"></div>
-      <div class="name-en" id="c-name-en"></div>
-      <div class="no">個人號碼<strong id="c-no"></strong></div>
-      <div id="qr-box"><div id="qr"></div></div>
-      <div class="code" id="c-code" aria-label="確認編號"></div>
-      <div class="bar"><i id="bar"></i></div>
-      <div class="count"><span>此二維碼剩餘時間</span><span id="c-left">--:--</span></div>
-      <div id="card-msg" class="msg" role="status"></div>
-    </div>
-  </section>
-
   <!-- 失效 -->
   <section id="v-invalid" class="panel invalid hidden">
     <h2>此證件目前不能使用</h2>
     <p class="lead" id="invalid-text"></p>
-    <button id="btn-retry">重新檢查</button>
-    <button id="btn-reset" class="ghost">解除此手機的綁定</button>
+    <button id="btn-inv-replace">申請更換證件</button>
+    <button id="btn-retry" class="ghost">重新檢查</button>
+    <button id="btn-newbind" class="ghost">掃描新的綁定二維碼</button>
+    <div id="invalid-msg" class="msg" role="status"></div>
   </section>
+
+  <!-- 主畫面 -->
+  <div id="v-main" class="hidden">
+    <!-- 二維碼 -->
+    <section id="t-qr" class="panel idcard">
+      <div class="idhead"><b id="q-type">電子證件</b><span>每小時自動更換二維碼</span></div>
+      <div class="idbody">
+        <div class="name" id="q-name"></div>
+        <div class="name-en" id="q-name-en"></div>
+        <div class="no">個人號碼<strong id="q-no"></strong></div>
+        <div id="qr-box"><div id="qr"></div></div>
+        <div class="code" id="q-code" aria-label="確認編號"></div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="count"><span>此二維碼剩餘時間</span><span id="q-left">--:--</span></div>
+        <div id="q-msg" class="msg" role="status"></div>
+        <div id="q-upgrade" class="notice hidden">你已年滿 18 歲，請到「申請」分頁申請更換為永久性電子證件。</div>
+      </div>
+    </section>
+
+    <!-- 證件 -->
+    <section id="t-card" class="panel idcard hidden">
+      <div class="idhead"><b id="c-type">電子證件</b><span id="c-status"></span></div>
+      <div class="idbody">
+        <div class="name" id="c-name"></div>
+        <div class="name-en" id="c-name-en"></div>
+        <div class="no">個人號碼<strong id="c-no"></strong></div>
+        <dl class="rows" id="c-rows"></dl>
+        <div id="c-upgrade" class="notice hidden">你已年滿 18 歲，須更換為永久性電子證件。請到「申請」分頁提出更換。</div>
+      </div>
+    </section>
+
+    <!-- 申請 -->
+    <section id="t-req" class="panel hidden">
+      <h2>證件申請</h2>
+      <p class="lead">選擇你要辦理的項目。續領和更換須等管理員批准；報失會立即讓二維碼失效。</p>
+      <div class="btns">
+        <button data-req="續領">續領</button>
+        <button data-req="更換">更換</button>
+        <button data-req="報失" class="danger">報失</button>
+      </div>
+      <div id="r-msg" class="msg" role="status"></div>
+      <h3>我的申請記錄</h3>
+      <div id="r-list"><p class="lead">載入中…</p></div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="t-set" class="panel hidden">
+      <h2>設定</h2>
+      <div id="pin-area">
+        <h3 style="margin-top:0">程式密碼鎖</h3>
+        <p class="lead" id="pin-state" style="margin-bottom:6px"></p>
+        <input id="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="4–6 位數字密碼" autocomplete="off">
+        <button id="btn-pin-set" style="margin-top:10px">設定密碼鎖</button>
+        <button id="btn-pin-off" class="ghost hidden">關閉密碼鎖</button>
+        <div id="pin-msg" class="msg" role="status"></div>
+      </div>
+      <h3>此手機</h3>
+      <p class="lead">解除綁定後，須由管理員重新發出綁定二維碼才能再使用。</p>
+      <button id="btn-unbind" class="ghost">解除此手機的綁定</button>
+    </section>
+  </div>
 </main>
 
-<footer><a href="#" id="unbind">解除此手機的綁定</a></footer>
+<nav id="tabs" class="hidden" aria-label="主選單">
+  <button data-tab="qr" aria-current="true">二維碼</button>
+  <button data-tab="card">證件</button>
+  <button data-tab="req">申請</button>
+  <button data-tab="set">設定</button>
+</nav>
+
+<div id="lock" class="hidden">
+  <div class="box">
+    <h2>請輸入密碼</h2>
+    <input id="lock-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="密碼">
+    <button id="btn-unlock">解鎖</button>
+    <div id="lock-msg" class="msg" role="alert"></div>
+  </div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-// ★ 把 Apps Script 部署後的「網頁應用程式網址」貼在這裡
-const API_URL = "貼上 Apps Script 網頁應用程式網址";
+// ★ Apps Script 網頁應用程式網址
+const API_URL = "https://script.google.com/macros/s/AKfycbypd32LgD6N_FBph_7KgB6mxpTJiEQY1ZU5M25vptwqrON7s0Ft9bEUhjDytwLMmzmR7g/exec";
 const LS_KEY = "govid_v1";
 
 const $ = id => document.getElementById(id);
-const views = ["v-start", "v-scan", "v-card", "v-invalid"];
-function show(id) { views.forEach(v => $(v).classList.toggle("hidden", v !== id)); $("unbind").parentElement.classList.toggle("hidden", id === "v-start" || id === "v-scan"); }
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem(LS_KEY, JSON.stringify(v)); } catch (e) {} },
+  patch(p) { const s = store.get() || {}; store.set(Object.assign(s, p)); },
+  clear() { try { localStorage.removeItem(LS_KEY); } catch (e) {} }
+};
 function setMsg(el, text, cls) { el.textContent = text || ""; el.className = "msg" + (cls ? " " + cls : ""); }
 
 async function api(action, body) {
-  const r = await fetch(API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },   // 避免 CORS 預檢
-    body: JSON.stringify(Object.assign({ action }, body))
-  });
+  const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(Object.assign({ action }, body)) });
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || "發生錯誤");
   return j.data;
 }
+const dapi = (action, extra) => { const s = store.get() || {};
+  return api(action, Object.assign({ personal_no: s.personal_no, device_secret: s.device_secret }, extra)); };
 
-const store = {
-  get() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { return null; } },
-  set(v) { try { localStorage.setItem(LS_KEY, JSON.stringify(v)); } catch (e) {} },
-  clear() { try { localStorage.removeItem(LS_KEY); } catch (e) {} }
-};
+/* ---------- 畫面切換 ---------- */
+const views = ["v-start", "v-scan", "v-invalid", "v-main"];
+function show(id) {
+  views.forEach(v => $(v).classList.toggle("hidden", v !== id));
+  $("tabs").classList.toggle("hidden", id !== "v-main");
+}
+let tab = "qr";
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("#tabs [data-tab]").forEach(b => b.setAttribute("aria-current", b.dataset.tab === t));
+  ["qr", "card", "req", "set"].forEach(n => $("t-" + n).classList.toggle("hidden", n !== t));
+  if (t === "req") loadRequests();
+  if (t === "card" || t === "set") refreshSettings();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("#tabs [data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 
 /* ---------- 綁定 ---------- */
 async function doBind(token) {
   const d = await api("bind", { token });
-  store.set({ personal_no: d.personal_no, device_secret: d.device_secret });
-  await startCard();
+  const old = store.get() || {};
+  store.set({ personal_no: d.personal_no, device_secret: d.device_secret, pin: old.pin });
+  await startMain();
 }
-
 let stream = null, scanning = false;
 async function startScan() {
-  setMsg($("scan-msg"), "");
-  show("v-scan");
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-  } catch (e) {
-    show("v-start");
-    setMsg($("start-msg"), "無法開啟鏡頭。請允許鏡頭權限（網頁須為 https），或改用手動輸入。", "err");
-    return;
-  }
-  const v = $("video");
-  v.srcObject = stream;
-  await v.play();
-  scanning = true;
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  setMsg($("scan-msg"), ""); show("v-scan");
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
+  catch (e) { show("v-start"); setMsg($("start-msg"), "無法開啟鏡頭。請允許鏡頭權限（網頁須為 https），或改用手動輸入。", "err"); return; }
+  const v = $("video"); v.srcObject = stream; await v.play(); scanning = true;
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
   const tick = async () => {
     if (!scanning) return;
     if (v.readyState === v.HAVE_ENOUGH_DATA) {
-      canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-      ctx.drawImage(v, 0, 0);
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0);
+      const img = cx.getImageData(0, 0, cv.width, cv.height);
       const res = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
       if (res && res.data.indexOf("GOVID-BIND:") === 0) {
-        scanning = false; stopScan();
-        setMsg($("scan-msg"), "正在綁定…");
-        try { await doBind(res.data.slice(11)); }
-        catch (e) { show("v-start"); setMsg($("start-msg"), e.message, "err"); }
+        stopScan(); setMsg($("scan-msg"), "正在綁定…");
+        try { await doBind(res.data.slice(11)); } catch (e) { show("v-start"); setMsg($("start-msg"), e.message, "err"); }
         return;
       }
     }
@@ -201,86 +274,154 @@ async function startScan() {
   };
   requestAnimationFrame(tick);
 }
-function stopScan() {
-  scanning = false;
-  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-}
+function stopScan() { scanning = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
 
-/* ---------- 證件與每小時換碼 ---------- */
-let timer = null, offset = 0, expiresAt = 0, loading = false, periodMs = 3600 * 1000;
+/* ---------- 主畫面 ---------- */
+let timer = null, offset = 0, expiresAt = 0, loadingCode = false, profile = null;
+const PERIOD_MS = 3600 * 1000;
 
-async function startCard() {
-  show("v-card");
-  setMsg($("card-msg"), "");
-  await loadCode();
-  clearInterval(timer);
-  timer = setInterval(tickCard, 1000);
+async function startMain() {
+  show("v-main"); setTab(tab); setMsg($("q-msg"), "");
+  clearInterval(timer); timer = setInterval(tick, 1000);
+  await Promise.all([loadCode(), loadProfile()]);
 }
 
 async function loadCode() {
-  if (loading) return;
-  loading = true;
-  const s = store.get();
+  if (loadingCode) return; loadingCode = true;
   try {
-    const d = await api("get_code", { personal_no: s.personal_no, device_secret: s.device_secret });
-    offset = d.server_time - Date.now();
-    expiresAt = d.expires_at;
-    $("card-type").textContent = d.card_type;
-    $("c-name").textContent = d.name_zh;
-    $("c-name-en").textContent = d.name_en;
-    $("c-no").textContent = d.personal_no;
-    $("c-code").textContent = d.code;
+    const d = await dapi("get_code");
+    offset = d.server_time - Date.now(); expiresAt = d.expires_at;
+    $("q-type").textContent = d.card_type; $("q-name").textContent = d.name_zh; $("q-name-en").textContent = d.name_en; $("q-no").textContent = d.personal_no;
+    $("q-code").textContent = d.code;
     const box = $("qr"); box.innerHTML = "";
-    new QRCode(box, { text: d.qr, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
-    setMsg($("card-msg"), "");
-    show("v-card");
+    new QRCode(box, { text: d.qr, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    setMsg($("q-msg"), "");
+    if ($("v-main").classList.contains("hidden") && $("v-invalid").classList.contains("hidden")) show("v-main");
   } catch (e) {
     if (String(e.message).indexOf("INACTIVE:") === 0) {
       clearInterval(timer);
-      $("invalid-text").textContent = e.message.slice(9) + "。如有疑問，請聯絡管理員。";
-      show("v-invalid");
-    } else {
-      setMsg($("card-msg"), "網絡出現問題，稍後會自動重試。", "err");
-      expiresAt = Date.now() + offset + 10000;   // 10 秒後重試
-    }
-  } finally { loading = false; }
+      $("invalid-text").textContent = e.message.slice(9) + "。如證件已更換，請向管理員索取新的綁定二維碼，再按「掃描新的綁定二維碼」。";
+      setMsg($("invalid-msg"), ""); show("v-invalid");
+    } else { setMsg($("q-msg"), "網絡出現問題，稍後會自動重試。", "err"); expiresAt = Date.now() + offset + 10000; }
+  } finally { loadingCode = false; }
 }
-
-function tickCard() {
+function tick() {
   const left = expiresAt - (Date.now() + offset);
   if (left <= 0) { loadCode(); return; }
-  const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
-  $("c-left").textContent = String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
-  $("bar").style.transform = "scaleX(" + Math.max(0, Math.min(1, left / periodMs)) + ")";
+  const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+  $("q-left").textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  $("bar").style.transform = "scaleX(" + Math.max(0, Math.min(1, left / PERIOD_MS)) + ")";
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && store.get() && !$("v-card").classList.contains("hidden")) loadCode();
+function badge(st) {
+  const c = st === "已綁定" || st === "已批准" ? "b-ok" : st === "報失" || st === "停用" || st === "已拒絕" ? "b-bad" : "b-wait";
+  return '<span class="badge ' + c + '">' + esc(st) + "</span>";
+}
+async function loadProfile() {
+  try { profile = await dapi("my_profile"); renderProfile(); } catch (e) { /* 資料暫時讀不到時，二維碼仍可使用 */ }
+}
+function renderProfile() {
+  const p = profile; if (!p) return;
+  $("c-type").textContent = p.card_type; $("c-status").textContent = p.status;
+  $("c-name").textContent = p.name_zh; $("c-name-en").textContent = p.name_en; $("c-no").textContent = p.personal_no;
+  const sig = p.signature && p.signature.indexOf("data:image/") === 0 ? '<img class="sig" alt="簽名" src="' + p.signature + '">' : "—";
+  const rows = [["出生日期", p.birth_date + "（" + p.age + " 歲）"], ["性別", p.gender], ["居住地", p.address], ["電話", p.phone],
+    ["有效至", p.valid_until], ["簽名者", p.signer_type]];
+  $("c-rows").innerHTML = rows.map(r => "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>").join("") + "<dt>簽名</dt><dd>" + sig + "</dd>";
+  $("c-upgrade").classList.toggle("hidden", !p.needs_upgrade);
+  $("q-upgrade").classList.toggle("hidden", !p.needs_upgrade);
+}
+
+/* ---------- 申請 ---------- */
+async function loadRequests() {
+  try {
+    const rows = await dapi("my_requests");
+    $("r-list").innerHTML = rows.length ? rows.map(r =>
+      '<div class="req"><div><b>' + esc(r.type) + "</b>" + "<small>" + esc(r.created_at.replace("T", " ")) + (r.note ? "　" + esc(r.note) : "") + "</small></div>" + badge(r.status) + "</div>").join("")
+      : '<p class="lead">還沒有申請記錄。</p>';
+  } catch (e) { $("r-list").innerHTML = '<p class="lead">暫時讀不到記錄。</p>'; }
+}
+async function submitRequest(type, msgEl) {
+  const warn = type === "報失" ? "報失後，這張證件的二維碼會立即失效，之後須申請更換。確定報失？" : "確定提出「" + type + "」申請？";
+  if (!confirm(warn)) return false;
+  try {
+    const r = await dapi("my_request", { type });
+    setMsg(msgEl, type === "報失" ? "已報失，二維碼已失效。請申請更換證件。" : "已提交「" + type + "」申請，請等待管理員處理。", "ok");
+    return r;
+  } catch (e) { setMsg(msgEl, e.message, "err"); return false; }
+}
+document.querySelectorAll("[data-req]").forEach(b => b.onclick = async () => {
+  const r = await submitRequest(b.dataset.req, $("r-msg"));
+  if (r) { loadRequests(); loadProfile(); if (b.dataset.req === "報失") loadCode(); }
 });
+$("btn-inv-replace").onclick = () => submitRequest("更換", $("invalid-msg"));
+$("btn-retry").onclick = startMain;
+$("btn-newbind").onclick = () => { clearInterval(timer); store.clear(); profile = null; show("v-start"); };
 
-/* ---------- 按鈕 ---------- */
-function unbindLocal() {
-  if (!confirm("解除後，需要管理員重新發出綁定二維碼才能再使用。確定嗎？")) return;
-  clearInterval(timer); stopScan(); store.clear(); show("v-start");
+/* ---------- 密碼鎖與設定 ---------- */
+const canPin = !!(window.crypto && crypto.subtle && window.TextEncoder);
+async function hashPin(p) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("govid:" + p));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
 }
+function refreshSettings() {
+  const s = store.get() || {}, on = !!s.pin;
+  $("pin-area").classList.toggle("hidden", !canPin);
+  $("pin-state").textContent = on ? "已啟用。離開程式超過 30 秒後，需輸入密碼才能看到證件。" : "未啟用。啟用後，離開程式超過 30 秒需輸入密碼。";
+  $("btn-pin-set").textContent = on ? "更改密碼" : "設定密碼鎖";
+  $("btn-pin-off").classList.toggle("hidden", !on);
+  $("pin-input").placeholder = on ? "輸入目前密碼（關閉）或新密碼（更改）" : "4–6 位數字密碼";
+}
+$("btn-pin-set").onclick = async () => {
+  const v = $("pin-input").value.trim();
+  if (!/^\d{4,6}$/.test(v)) { setMsg($("pin-msg"), "請輸入 4–6 位數字", "err"); return; }
+  const s = store.get() || {};
+  store.patch({ pin: await hashPin(v) });
+  $("pin-input").value = ""; setMsg($("pin-msg"), s.pin ? "密碼已更改" : "密碼鎖已啟用", "ok"); refreshSettings();
+};
+$("btn-pin-off").onclick = async () => {
+  const s = store.get() || {};
+  if (!s.pin || (await hashPin($("pin-input").value.trim())) !== s.pin) { setMsg($("pin-msg"), "目前密碼不正確", "err"); return; }
+  const n = store.get(); delete n.pin; store.set(n);
+  $("pin-input").value = ""; setMsg($("pin-msg"), "密碼鎖已關閉", "ok"); refreshSettings();
+};
+function lockNow() {
+  const s = store.get();
+  if (s && s.pin) { $("lock-input").value = ""; setMsg($("lock-msg"), ""); $("lock").classList.remove("hidden"); setTimeout(() => $("lock-input").focus(), 50); }
+}
+$("btn-unlock").onclick = async () => {
+  const s = store.get() || {};
+  if ((await hashPin($("lock-input").value.trim())) === s.pin) $("lock").classList.add("hidden");
+  else { setMsg($("lock-msg"), "密碼不正確"); $("lock-input").value = ""; }
+};
+$("lock-input").addEventListener("keydown", e => { if (e.key === "Enter") $("btn-unlock").click(); });
+$("btn-unbind").onclick = () => {
+  if (!confirm("解除後，須由管理員重新發出綁定二維碼才能再使用。確定嗎？")) return;
+  clearInterval(timer); store.clear(); profile = null; show("v-start");
+};
+
+/* ---------- 啟動 ---------- */
 $("btn-scan").onclick = startScan;
 $("btn-cancel").onclick = () => { stopScan(); show("v-start"); };
 $("btn-manual-toggle").onclick = () => $("manual").classList.toggle("hidden");
 $("btn-manual").onclick = async () => {
-  let t = $("manual-token").value.trim().replace(/^GOVID-BIND:/, "");
+  const t = $("manual-token").value.trim().replace(/^GOVID-BIND:/, "");
   if (!t) { setMsg($("start-msg"), "請輸入綁定碼", "err"); return; }
   setMsg($("start-msg"), "正在綁定…");
   try { await doBind(t); } catch (e) { setMsg($("start-msg"), e.message, "err"); }
 };
-$("btn-retry").onclick = startCard;
-$("btn-reset").onclick = unbindLocal;
-$("unbind").onclick = e => { e.preventDefault(); unbindLocal(); };
 
-/* ---------- 啟動 ---------- */
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!store.get()) return;
+  if (hiddenAt && Date.now() - hiddenAt > 30000) lockNow();
+  if (!$("v-main").classList.contains("hidden")) loadCode();
+});
+
 (function init() {
-  if (API_URL.indexOf("貼上") >= 0) { show("v-start"); setMsg($("start-msg"), "尚未設定 API_URL，請先編輯本檔。", "err"); return; }
   const s = store.get();
-  if (s && s.personal_no && s.device_secret) startCard(); else show("v-start");
+  if (s && s.personal_no && s.device_secret) { lockNow(); startMain(); } else show("v-start");
 })();
 </script>
 </body>
