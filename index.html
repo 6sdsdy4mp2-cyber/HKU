@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>政府一戶通</title>
+<style>
+  :root {
+    --ink: #12233b;
+    --paper: #f3f6f9;
+    --card: #ffffff;
+    --line: #d5dce4;
+    --jade: #0e7c66;
+    --alert: #b3261e;
+    --muted: #5a6b7f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header { width: 100%; max-width: 420px; padding: 20px 4px 12px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .08em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  main { width: 100%; max-width: 420px; }
+  .panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px 20px; margin-top: 12px;
+  }
+  .hidden { display: none !important; }
+  h2 { margin: 0 0 8px; font-size: 18px; }
+  p.lead { margin: 0 0 18px; color: var(--muted); line-height: 1.6; font-size: 15px; }
+  button {
+    font: inherit; border: 0; border-radius: 10px; padding: 14px 16px; width: 100%;
+    background: var(--ink); color: #fff; font-size: 16px; cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
+  input[type=text] {
+    width: 100%; font: inherit; padding: 13px 12px; border: 1px solid var(--line);
+    border-radius: 10px; margin-top: 12px; background: #fff; color: var(--ink);
+  }
+  .msg { margin-top: 12px; font-size: 14px; line-height: 1.5; min-height: 1.5em; }
+  .msg.err { color: var(--alert); }
+  .msg.ok { color: var(--jade); }
+  #video-wrap { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 1 / 1; margin-bottom: 4px; }
+  #video { width: 100%; height: 100%; object-fit: cover; }
+  #video-wrap::after { content: ""; position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 12px; }
+
+  /* 證件卡 */
+  .idcard { padding: 0; overflow: hidden; }
+  .idhead { background: var(--ink); color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: baseline; }
+  .idhead b { font-size: 17px; letter-spacing: .06em; }
+  .idhead span { font-size: 12px; opacity: .8; }
+  .idbody { padding: 20px; }
+  .name { font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .name-en { color: var(--muted); margin-top: 2px; }
+  .no { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .no strong { display: block; color: var(--ink); font-size: 22px; letter-spacing: .1em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  #qr-box { display: flex; justify-content: center; margin: 22px 0 10px; }
+  #qr { padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; line-height: 0; }
+  .code { text-align: center; font-size: 22px; letter-spacing: .14em; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin-top: 6px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 16px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--jade); transform-origin: left; }
+  .count { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .invalid { border-color: var(--alert); }
+  .invalid h2 { color: var(--alert); }
+  footer { margin-top: 20px; font-size: 12px; color: var(--muted); }
+  footer a { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>政府一戶通</h1>
+  <p>市民電子證件</p>
+</header>
+
+<main>
+  <!-- 未綁定 -->
+  <section id="v-start" class="panel hidden">
+    <h2>綁定你的證件</h2>
+    <p class="lead">請向管理員索取綁定二維碼，然後按下面的按鈕掃描。二維碼只可使用一次。</p>
+    <button id="btn-scan">掃描綁定二維碼</button>
+    <button id="btn-manual-toggle" class="ghost">改用手動輸入綁定碼</button>
+    <div id="manual" class="hidden">
+      <input id="manual-token" type="text" placeholder="貼上綁定碼" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button id="btn-manual" style="margin-top:10px">確認綁定</button>
+    </div>
+    <div id="start-msg" class="msg" role="status"></div>
+  </section>
+
+  <!-- 掃描中 -->
+  <section id="v-scan" class="panel hidden">
+    <div id="video-wrap"><video id="video" playsinline muted></video></div>
+    <p class="lead" style="margin:12px 0 0">把綁定二維碼放入框內</p>
+    <button id="btn-cancel" class="ghost">取消</button>
+    <div id="scan-msg" class="msg" role="status"></div>
+  </section>
+
+  <!-- 證件 -->
+  <section id="v-card" class="panel idcard hidden">
+    <div class="idhead"><b id="card-type">電子證件</b><span>每小時自動更換二維碼</span></div>
+    <div class="idbody">
+      <div class="name" id="c-name"></div>
+      <div class="name-en" id="c-name-en"></div>
+      <div class="no">個人號碼<strong id="c-no"></strong></div>
+      <div id="qr-box"><div id="qr"></div></div>
+      <div class="code" id="c-code" aria-label="確認編號"></div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="count"><span>此二維碼剩餘時間</span><span id="c-left">--:--</span></div>
+      <div id="card-msg" class="msg" role="status"></div>
+    </div>
+  </section>
+
+  <!-- 失效 -->
+  <section id="v-invalid" class="panel invalid hidden">
+    <h2>此證件目前不能使用</h2>
+    <p class="lead" id="invalid-text"></p>
+    <button id="btn-retry">重新檢查</button>
+    <button id="btn-reset" class="ghost">解除此手機的綁定</button>
+  </section>
+</main>
+
+<footer><a href="#" id="unbind">解除此手機的綁定</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// ★ 把 Apps Script 部署後的「網頁應用程式網址」貼在這裡
+const API_URL = "貼上 Apps Script 網頁應用程式網址";
+const LS_KEY = "govid_v1";
+
+const $ = id => document.getElementById(id);
+const views = ["v-start", "v-scan", "v-card", "v-invalid"];
+function show(id) { views.forEach(v => $(v).classList.toggle("hidden", v !== id)); $("unbind").parentElement.classList.toggle("hidden", id === "v-start" || id === "v-scan"); }
+function setMsg(el, text, cls) { el.textContent = text || ""; el.className = "msg" + (cls ? " " + cls : ""); }
+
+async function api(action, body) {
+  const r = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },   // 避免 CORS 預檢
+    body: JSON.stringify(Object.assign({ action }, body))
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || "發生錯誤");
+  return j.data;
+}
+
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem(LS_KEY, JSON.stringify(v)); } catch (e) {} },
+  clear() { try { localStorage.removeItem(LS_KEY); } catch (e) {} }
+};
+
+/* ---------- 綁定 ---------- */
+async function doBind(token) {
+  const d = await api("bind", { token });
+  store.set({ personal_no: d.personal_no, device_secret: d.device_secret });
+  await startCard();
+}
+
+let stream = null, scanning = false;
+async function startScan() {
+  setMsg($("scan-msg"), "");
+  show("v-scan");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+  } catch (e) {
+    show("v-start");
+    setMsg($("start-msg"), "無法開啟鏡頭。請允許鏡頭權限（網頁須為 https），或改用手動輸入。", "err");
+    return;
+  }
+  const v = $("video");
+  v.srcObject = stream;
+  await v.play();
+  scanning = true;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tick = async () => {
+    if (!scanning) return;
+    if (v.readyState === v.HAVE_ENOUGH_DATA) {
+      canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+      ctx.drawImage(v, 0, 0);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const res = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+      if (res && res.data.indexOf("GOVID-BIND:") === 0) {
+        scanning = false; stopScan();
+        setMsg($("scan-msg"), "正在綁定…");
+        try { await doBind(res.data.slice(11)); }
+        catch (e) { show("v-start"); setMsg($("start-msg"), e.message, "err"); }
+        return;
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function stopScan() {
+  scanning = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+
+/* ---------- 證件與每小時換碼 ---------- */
+let timer = null, offset = 0, expiresAt = 0, loading = false, periodMs = 3600 * 1000;
+
+async function startCard() {
+  show("v-card");
+  setMsg($("card-msg"), "");
+  await loadCode();
+  clearInterval(timer);
+  timer = setInterval(tickCard, 1000);
+}
+
+async function loadCode() {
+  if (loading) return;
+  loading = true;
+  const s = store.get();
+  try {
+    const d = await api("get_code", { personal_no: s.personal_no, device_secret: s.device_secret });
+    offset = d.server_time - Date.now();
+    expiresAt = d.expires_at;
+    $("card-type").textContent = d.card_type;
+    $("c-name").textContent = d.name_zh;
+    $("c-name-en").textContent = d.name_en;
+    $("c-no").textContent = d.personal_no;
+    $("c-code").textContent = d.code;
+    const box = $("qr"); box.innerHTML = "";
+    new QRCode(box, { text: d.qr, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+    setMsg($("card-msg"), "");
+    show("v-card");
+  } catch (e) {
+    if (String(e.message).indexOf("INACTIVE:") === 0) {
+      clearInterval(timer);
+      $("invalid-text").textContent = e.message.slice(9) + "。如有疑問，請聯絡管理員。";
+      show("v-invalid");
+    } else {
+      setMsg($("card-msg"), "網絡出現問題，稍後會自動重試。", "err");
+      expiresAt = Date.now() + offset + 10000;   // 10 秒後重試
+    }
+  } finally { loading = false; }
+}
+
+function tickCard() {
+  const left = expiresAt - (Date.now() + offset);
+  if (left <= 0) { loadCode(); return; }
+  const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+  $("c-left").textContent = String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+  $("bar").style.transform = "scaleX(" + Math.max(0, Math.min(1, left / periodMs)) + ")";
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && store.get() && !$("v-card").classList.contains("hidden")) loadCode();
+});
+
+/* ---------- 按鈕 ---------- */
+function unbindLocal() {
+  if (!confirm("解除後，需要管理員重新發出綁定二維碼才能再使用。確定嗎？")) return;
+  clearInterval(timer); stopScan(); store.clear(); show("v-start");
+}
+$("btn-scan").onclick = startScan;
+$("btn-cancel").onclick = () => { stopScan(); show("v-start"); };
+$("btn-manual-toggle").onclick = () => $("manual").classList.toggle("hidden");
+$("btn-manual").onclick = async () => {
+  let t = $("manual-token").value.trim().replace(/^GOVID-BIND:/, "");
+  if (!t) { setMsg($("start-msg"), "請輸入綁定碼", "err"); return; }
+  setMsg($("start-msg"), "正在綁定…");
+  try { await doBind(t); } catch (e) { setMsg($("start-msg"), e.message, "err"); }
+};
+$("btn-retry").onclick = startCard;
+$("btn-reset").onclick = unbindLocal;
+$("unbind").onclick = e => { e.preventDefault(); unbindLocal(); };
+
+/* ---------- 啟動 ---------- */
+(function init() {
+  if (API_URL.indexOf("貼上") >= 0) { show("v-start"); setMsg($("start-msg"), "尚未設定 API_URL，請先編輯本檔。", "err"); return; }
+  const s = store.get();
+  if (s && s.personal_no && s.device_secret) startCard(); else show("v-start");
+})();
+</script>
+</body>
+</html>
