@@ -210,6 +210,87 @@ const API_URL = "https://script.google.com/macros/s/AKfycbypd32LgD6N_FBph_7KgB6m
 const LS_KEY = "govid_v1";
 
 const $ = id => document.getElementById(id);
+
+/* ---------- 二維碼：產生（整數像素＋安靜區，掃描更穩）與掃描引擎 ---------- */
+function drawQR(box, text) {
+  box.innerHTML = "";
+  try {
+    const tmp = document.createElement("div");
+    const q = new QRCode(tmp, { text: text, width: 64, height: 64, correctLevel: QRCode.CorrectLevel.M });
+    const m = q._oQRCode, n = m.getModuleCount();
+    const scale = Math.max(4, Math.floor(260 / (n + 8)));       // 每格整數像素，避免模糊／不均勻
+    const size = (n + 8) * scale;                                 // 四周各留 4 格空白
+    const cv = document.createElement("canvas"); cv.width = cv.height = size;
+    const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, size, size); c.fillStyle = "#000";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (m.isDark(r, k)) c.fillRect((k + 4) * scale, (r + 4) * scale, scale, scale);
+    cv.style.cssText = "width:" + size + "px;max-width:100%;height:auto;image-rendering:pixelated";
+    cv.setAttribute("aria-label", "二維碼");
+    box.appendChild(cv);
+  } catch (e) {                                                   // 後備：用元件預設畫法
+    box.innerHTML = ""; new QRCode(box, { text: text, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+  }
+}
+const QRScan = (() => {
+  let detector = null;
+  if ("BarcodeDetector" in window) { try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; } }
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+  const available = () => !!detector || typeof jsQR !== "undefined";
+  function jsqrOn(src, sx, sy, sw, sh, maxSide) {
+    const sc = Math.min(1, maxSide / Math.max(sw, sh));
+    cv.width = Math.max(1, Math.round(sw * sc)); cv.height = Math.max(1, Math.round(sh * sc));
+    cx.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    const d = cx.getImageData(0, 0, cv.width, cv.height);
+    const r = jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" });
+    return r && r.data ? r.data : null;
+  }
+  async function readFrame(v, n) {
+    if (detector) {
+      try { const r = await detector.detect(v); if (r.length && r[0].rawValue) return r[0].rawValue; }
+      catch (e) { detector = null; }
+    }
+    if (typeof jsQR === "undefined") return null;
+    const W = v.videoWidth, H = v.videoHeight;
+    if (n % 2 === 0) return jsqrOn(v, 0, 0, W, H, 960);           // 整個畫面
+    const s = Math.round(Math.min(W, H) * 0.6);                    // 中央 60%（二維碼較小或較遠時）
+    return jsqrOn(v, Math.round((W - s) / 2), Math.round((H - s) / 2), s, s, 720);
+  }
+  async function start(video, onText) {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    const h = { running: true, stop() { this.running = false; stream.getTracks().forEach(t => t.stop()); video.srcObject = null; } };
+    try {
+      video.srcObject = stream; await video.play();
+      try {                                                        // 盡量啟用連續對焦
+        const t = stream.getVideoTracks()[0], caps = t.getCapabilities ? t.getCapabilities() : {};
+        if (caps.focusMode && caps.focusMode.indexOf("continuous") >= 0) await t.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+      } catch (e) {}
+    } catch (e) { h.stop(); throw e; }
+    let n = 0, last = 0;
+    (async function loop() {
+      while (h.running) {
+        const now = performance.now();
+        // 注意：直播串流在部分手機（尤其 iOS）readyState 不會到 4，所以用 >= 2
+        if (video.readyState >= 2 && video.videoWidth && now - last > 120) {
+          last = now;
+          try { const t = await readFrame(video, n++); if (t && h.running) await onText(t); } catch (e) { console.error(e); }
+        }
+        await new Promise(r => requestAnimationFrame(r));
+      }
+    })();
+    return h;
+  }
+  async function readImage(file) {                                 // 從相片／截圖讀取
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("無法讀取相片")); i.src = url; });
+      if (detector) { try { const r = await detector.detect(img); if (r.length && r[0].rawValue) return r[0].rawValue; } catch (e) {} }
+      if (typeof jsQR === "undefined") return null;
+      for (const side of [1000, 1600, 600]) { const t = jsqrOn(img, 0, 0, img.naturalWidth, img.naturalHeight, side); if (t) return t; }
+      return null;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  return { available, start, readImage };
+})();
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { return null; } },
@@ -253,7 +334,7 @@ async function doBind(token) {
   store.set({ personal_no: d.personal_no, device_secret: d.device_secret, pin: old.pin });
   await startMain();
 }
-let stream = null, scanning = false;
+let scanH = null;
 const inApp = /Line\/|MicroMessenger|FBAN|FBAV|Instagram|WhatsApp|Telegram|; wv\)/i.test(navigator.userAgent);
 
 function camError(e) {
@@ -277,34 +358,20 @@ async function handleBindText(text) {
 
 async function startScan() {
   setMsg($("scan-msg"), "");
-  if (typeof jsQR === "undefined") { setMsg($("start-msg"), "掃描元件載入失敗（網絡可能擋住 cdnjs.cloudflare.com）。請改用手動輸入或相片。", "err"); return; }
+  if (!QRScan.available()) { setMsg($("start-msg"), "掃描元件載入失敗（網絡可能擋住 cdnjs.cloudflare.com）。請改用手動輸入或相片。", "err"); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg($("start-msg"), camError(), "err"); return; }
-  show("v-scan");
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false }); }
-  catch (e) { show("v-start"); setMsg($("start-msg"), camError(e), "err"); return; }
-  const v = $("video"); v.srcObject = stream;
-  try { await v.play(); } catch (e) { stopScan(); show("v-start"); setMsg($("start-msg"), camError(e), "err"); return; }
-  scanning = true; let wrong = 0;
-  setMsg($("scan-msg"), "對準綁定二維碼，保持穩定、光線充足");
-  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
-  const tick = async () => {
-    if (!scanning) return;
-    if (v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth) {
-      const sc = Math.min(1, 720 / v.videoWidth);       // 縮小畫面，掃描更快更穩
-      cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
-      cx.drawImage(v, 0, 0, cv.width, cv.height);
-      const img = cx.getImageData(0, 0, cv.width, cv.height);
-      const res = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
-      if (res && res.data) {
-        if (res.data.indexOf("GOVID-BIND:") === 0) { stopScan(); await handleBindText(res.data); return; }
-        if (++wrong > 5) setMsg($("scan-msg"), "這不是綁定二維碼。請掃描管理員發出的「綁定二維碼」。", "err");
-      }
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  show("v-scan"); setMsg($("scan-msg"), "正在開啟鏡頭…");
+  let wrong = 0, h;
+  try {
+    h = await QRScan.start($("video"), async text => {
+      if (text.indexOf("GOVID-BIND:") === 0) { stopScan(); await handleBindText(text); return; }
+      if (++wrong > 3) setMsg($("scan-msg"), "這不是綁定二維碼。請掃描管理員發出的「綁定二維碼」。", "err");
+    });
+  } catch (e) { stopScan(); show("v-start"); setMsg($("start-msg"), camError(e), "err"); return; }
+  if ($("v-scan").classList.contains("hidden")) { h.stop(); return; }   // 開鏡頭期間已按取消
+  scanH = h; setMsg($("scan-msg"), "對準綁定二維碼，保持穩定、光線充足");
 }
-function stopScan() { scanning = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+function stopScan() { if (scanH) { scanH.stop(); scanH = null; } }
 
 // 從相片／截圖讀取二維碼（鏡頭不能用時的備用方法）
 async function scanFile(file) {
@@ -347,8 +414,7 @@ async function loadCode() {
     offset = d.server_time - Date.now(); expiresAt = d.expires_at;
     $("q-type").textContent = d.card_type; $("q-name").textContent = d.name_zh; $("q-name-en").textContent = d.name_en; $("q-no").textContent = d.personal_no;
     $("q-code").textContent = d.code;
-    const box = $("qr"); box.innerHTML = "";
-    new QRCode(box, { text: d.qr, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    drawQR($("qr"), d.qr);
     setMsg($("q-msg"), "");
     if ($("v-main").classList.contains("hidden") && $("v-invalid").classList.contains("hidden")) show("v-main");
   } catch (e) {
