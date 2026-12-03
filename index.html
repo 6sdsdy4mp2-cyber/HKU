@@ -93,25 +93,16 @@
 <main>
   <!-- 未綁定 -->
   <section id="v-start" class="panel hidden">
-    <h2>綁定你的證件</h2>
-    <p class="lead">請向管理員索取綁定二維碼，然後按下面的按鈕掃描。二維碼只可使用一次。</p>
-    <button id="btn-scan">掃描綁定二維碼</button>
-    <button id="btn-file" class="ghost">從相片選擇綁定二維碼</button>
-    <input id="file-qr" type="file" accept="image/*" class="hidden">
-    <button id="btn-manual-toggle" class="ghost">改用手動輸入綁定碼</button>
-    <div id="manual" class="hidden">
-      <input id="manual-token" type="text" placeholder="貼上綁定碼" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button id="btn-manual" style="margin-top:10px">確認綁定</button>
-    </div>
+    <h2>登入你的證件</h2>
+    <p class="lead">請輸入個人號碼、出生日期和名字。三項必須全部準確，才可進入。</p>
+    <label for="li-no">個人號碼</label>
+    <input id="li-no" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+    <label for="li-birth" style="margin-top:10px;display:block">出生日期</label>
+    <input id="li-birth" type="date">
+    <label for="li-name" style="margin-top:10px;display:block">名字（中文或英文姓名）</label>
+    <input id="li-name" type="text" autocomplete="off" spellcheck="false" maxlength="60">
+    <button id="btn-login" style="margin-top:14px">登入</button>
     <div id="start-msg" class="msg" role="status"></div>
-  </section>
-
-  <!-- 掃描綁定 -->
-  <section id="v-scan" class="panel hidden">
-    <div id="video-wrap"><video id="video" playsinline muted></video></div>
-    <p class="lead" style="margin:12px 0 0">把綁定二維碼放入框內</p>
-    <button id="btn-cancel" class="ghost">取消</button>
-    <div id="scan-msg" class="msg" role="status"></div>
   </section>
 
   <!-- 失效 -->
@@ -120,7 +111,7 @@
     <p class="lead" id="invalid-text"></p>
     <button id="btn-inv-replace">申請更換證件</button>
     <button id="btn-retry" class="ghost">重新檢查</button>
-    <button id="btn-newbind" class="ghost">掃描新的綁定二維碼</button>
+    <button id="btn-newbind" class="ghost">重新登入</button>
     <div id="invalid-msg" class="msg" role="status"></div>
   </section>
 
@@ -331,7 +322,7 @@ const dapi = (action, extra) => { const s = store.get() || {};
   return api(action, Object.assign({ personal_no: s.personal_no, device_secret: s.device_secret }, extra)); };
 
 /* ---------- 畫面切換 ---------- */
-const views = ["v-start", "v-scan", "v-invalid", "v-main"];
+const views = ["v-start", "v-invalid", "v-main"];
 function show(id) {
   views.forEach(v => $(v).classList.toggle("hidden", v !== id));
   $("tabs").classList.toggle("hidden", id !== "v-main");
@@ -460,7 +451,7 @@ async function loadCode() {                                   // 向伺服器確
   } catch (e) {
     if (String(e.message).indexOf("INACTIVE:") === 0) {
       clearInterval(timer);
-      $("invalid-text").textContent = e.message.slice(9) + "。如證件已更換，請向管理員索取新的綁定二維碼，再按「掃描新的綁定二維碼」。";
+      $("invalid-text").textContent = e.message.slice(9) + "。如證件已更換，請按「重新登入」，輸入新證件的資料。";
       setMsg($("invalid-msg"), ""); show("v-invalid");
     } else { setMsg($("q-msg"), "網絡出現問題，稍後會自動重試。二維碼仍會繼續更新。", "err"); nextCheck = Date.now() + 15000; }
   } finally { loadingCode = false; }
@@ -581,9 +572,26 @@ $("btn-unbind").onclick = () => {
   clearInterval(timer); unbindLocal(); profile = null; show("v-start");
 };
 
+/* ---------- 登入（個人號碼 + 出生日期 + 名字，三項須全部準確） ---------- */
+let logging = false;
+async function doLogin() {
+  if (logging) return;
+  const no = $("li-no").value.trim().toUpperCase(), birth = $("li-birth").value, name = $("li-name").value.trim();
+  if (!no || !birth || !name) { setMsg($("start-msg"), "請填寫全部三項", "err"); return; }
+  logging = true; setMsg($("start-msg"), "正在驗證…");
+  try {
+    const d = await api("claim", { personal_no: no, birth_date: birth, name });
+    const old = store.get() || {};
+    store.set({ personal_no: d.personal_no, device_secret: d.device_secret, pin: old.pin });
+    $("li-name").value = ""; $("li-birth").value = ""; $("li-no").value = ""; setMsg($("start-msg"), "");
+    await startMain(); showHandoff();
+  } catch (e) { setMsg($("start-msg"), e.message, "err"); }
+  finally { logging = false; }
+}
+
 /* ---------- 第三方 App 驗證請求（E Pay → 政府一戶通 → 返回 E Pay） ---------- */
 // ★ 只允許返回這些網址（填 E Pay 網址的「來源」，例如 "https://abc.github.io"）。留空 = 拒絕所有第三方請求
-const TRUSTED_ORIGINS = [];
+const TRUSTED_ORIGINS = ["https://6sdsdy4mp2-cyber.github.io"];
 let handoff = null;
 (function parseHandoff() {
   const h = new URLSearchParams(location.hash.replace(/^#/, ""));
@@ -637,17 +645,9 @@ function showHandoff() {
 }
 
 /* ---------- 啟動 ---------- */
-$("btn-scan").onclick = startScan;
-$("btn-file").onclick = () => $("file-qr").click();
-$("file-qr").onchange = e => scanFile(e.target.files[0]);
-$("btn-cancel").onclick = () => { stopScan(); show("v-start"); };
-$("btn-manual-toggle").onclick = () => $("manual").classList.toggle("hidden");
-$("btn-manual").onclick = async () => {
-  const t = $("manual-token").value.trim().replace(/^GOVID-BIND:/, "");
-  if (!t) { setMsg($("start-msg"), "請輸入綁定碼", "err"); return; }
-  setMsg($("start-msg"), "正在綁定…");
-  try { await doBind(t); } catch (e) { setMsg($("start-msg"), e.message, "err"); }
-};
+$("btn-login").onclick = doLogin;
+["li-no", "li-birth", "li-name"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); }));
+$("li-no").addEventListener("input", e => { e.target.value = e.target.value.toUpperCase().replace(/\s/g, ""); });
 
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
@@ -659,12 +659,10 @@ document.addEventListener("visibilitychange", () => {
 
 (function init() {
   const s = store.get();
-  if (s && s.personal_no && s.device_secret) { lockNow(); startMain(); }
+  if (s && s.personal_no && s.device_secret) { lockNow(); startMain(); showHandoff(); }
   else {
     show("v-start");
-    if (!window.isSecureContext || inApp) setMsg($("start-msg"), camError(), "err");
   }
-  showHandoff();
 })();
 </script>
 </body>
