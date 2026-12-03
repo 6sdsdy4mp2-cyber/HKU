@@ -581,6 +581,61 @@ $("btn-unbind").onclick = () => {
   clearInterval(timer); unbindLocal(); profile = null; show("v-start");
 };
 
+/* ---------- 第三方 App 驗證請求（E Pay → 政府一戶通 → 返回 E Pay） ---------- */
+// ★ 只允許返回這些網址（填 E Pay 網址的「來源」，例如 "https://abc.github.io"）。留空 = 拒絕所有第三方請求
+const TRUSTED_ORIGINS = [];
+let handoff = null;
+(function parseHandoff() {
+  const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+  if (h.get("req") !== "verify") return;
+  handoff = { app: h.get("app") || "", st: h.get("st") || "", cb: h.get("cb") || "" };
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+})();
+function handoffBack(extra) {
+  location.href = handoff.cb.split("#")[0] + "#" + new URLSearchParams(Object.assign({ st: handoff.st }, extra)).toString();
+}
+async function handoffPayload() {                                // 與 renderCode() 相同的規則，產生一次性驗證內容
+  const s = store.get() || {};
+  if (!s.personal_no || !s.device_secret) throw new Error("此手機尚未綁定證件");
+  if (!window.crypto || !crypto.subtle) throw new Error("此瀏覽器不支援安全運算，請改用 https 網址開啟");
+  try { const d = await dapi("get_code"); offset = d.server_time - Date.now(); }   // 確認證件有效並校正時間
+  catch (e) { throw new Error(String(e.message).replace(/^INACTIVE:/, "")); }
+  const key = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("totp:" + s.device_secret)));
+  const win = Math.floor(serverNow() / PERIOD_MS);
+  const code = codeFromBytes(await hmacBytes(key, s.personal_no + ":" + win));
+  return ["GOVID", s.personal_no, win, code].join("|");
+}
+function showHandoff() {
+  if (!handoff) return;
+  let origin = "", ok = false;
+  try { const u = new URL(handoff.cb); origin = u.origin; ok = u.protocol === "https:" && TRUSTED_ORIGINS.indexOf(origin) >= 0; } catch (e) {}
+  ok = ok && /^[0-9a-f]{16,64}$/.test(handoff.st);
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:10;background:rgba(18,35,59,.6);display:flex;align-items:center;justify-content:center;padding:20px";
+  const card = document.createElement("div");
+  card.style.cssText = "background:#fff;border-radius:16px;padding:22px;max-width:360px;width:100%";
+  const h = document.createElement("h2"); h.style.margin = "0 0 8px";
+  const p = document.createElement("p"); p.style.cssText = "color:var(--muted);line-height:1.6;margin:0 0 14px";
+  const em = document.createElement("div"); em.className = "msg"; em.setAttribute("role", "alert");
+  card.append(h, p, em); box.appendChild(card); document.body.appendChild(box);
+  const close = () => { box.remove(); handoff = null; };
+  if (!ok) {
+    h.textContent = "無法驗證"; p.textContent = "此驗證請求來源不受信任，已拒絕。";
+    const b = document.createElement("button"); b.textContent = "關閉"; b.onclick = close; card.appendChild(b); return;
+  }
+  h.textContent = "身份驗證請求";
+  p.textContent = "「" + (handoff.app === "epay" ? "E Pay" : handoff.app.slice(0, 20)) + "」（" + origin + "）要求驗證你的身份。允許後只會傳送一次性的驗證資料（約 30 秒內有效），不會傳送簽名或地址。";
+  const yes = document.createElement("button"), no = document.createElement("button");
+  yes.textContent = "允許並返回"; no.textContent = "拒絕"; no.className = "ghost";
+  no.onclick = () => handoffBack({ idv_err: "denied" });
+  yes.onclick = async () => {
+    yes.disabled = true; setMsg(em, "");
+    try { handoffBack({ idv: await handoffPayload() }); }
+    catch (e) { yes.disabled = false; setMsg(em, e.message || "失敗", "err"); }
+  };
+  card.append(yes, no);
+}
+
 /* ---------- 啟動 ---------- */
 $("btn-scan").onclick = startScan;
 $("btn-file").onclick = () => $("file-qr").click();
@@ -609,6 +664,7 @@ document.addEventListener("visibilitychange", () => {
     show("v-start");
     if (!window.isSecureContext || inApp) setMsg($("start-msg"), camError(), "err");
   }
+  showHandoff();
 })();
 </script>
 </body>
